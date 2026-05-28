@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+<title>Rhythm Seed Prototype</title>
+<style>
+  :root{
+    --bg:#07101d; --panel:#0d1b2e; --line:#2d5dff; --purple:#a64dff;
+    --green:#64f777; --orange:#ff8a3d; --yellow:#ffd44d; --text:#eef4ff; --muted:#8da0c8;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;background:radial-gradient(circle at top,#13213a,#050914 70%);font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:var(--text);}
+  .phone{max-width:430px;margin:0 auto;min-height:100vh;padding:28px 20px 30px;}
+  header{text-align:center;margin:14px 0 22px}
+  h1{font-size:26px;letter-spacing:9px;font-weight:500;margin:0 0 6px}
+  .tag{color:var(--muted);font-size:16px;letter-spacing:1px}
+  .pad{
+    height:330px;border:2px solid #3aa8ff;border-radius:34px;overflow:hidden;display:flex;
+    box-shadow:0 0 30px rgba(80,120,255,.25), inset 0 0 50px rgba(70,130,255,.08);
+    margin-bottom:22px;user-select:none;touch-action:none;
+  }
+  .zone{flex:1;display:flex;align-items:center;justify-content:center;flex-direction:column;position:relative}
+  .zone.left{background:linear-gradient(160deg,rgba(30,120,255,.22),rgba(20,50,90,.12))}
+  .zone.right{background:linear-gradient(160deg,rgba(140,50,255,.20),rgba(50,20,90,.12))}
+  .zone.active{filter:brightness(1.45)}
+  .zone h2{font-size:19px;letter-spacing:2px;margin:0 0 14px}
+  .zone p{margin:14px 0 0;color:#b8c8e9;font-size:14px;letter-spacing:1px;text-align:center}
+  .icon{font-size:54px;opacity:.95}
+  .switchWrap{text-align:center;margin:4px 0 22px}
+  .label{font-size:12px;color:var(--muted);letter-spacing:3px;margin-bottom:6px}
+  .feel{display:flex;border:1px solid rgba(255,255,255,.18);border-radius:30px;overflow:hidden;height:58px;background:rgba(255,255,255,.04)}
+  .feel button{flex:1;background:transparent;color:var(--muted);border:0;font-size:18px;letter-spacing:2px}
+  .feel button.on{color:#5dbbff;background:rgba(72,160,255,.18);box-shadow:inset 0 0 18px rgba(72,160,255,.15)}
+  .control{display:grid;grid-template-columns:92px 1fr 64px;gap:12px;align-items:center;margin:21px 0}
+  .control .name{font-size:15px;letter-spacing:1px}
+  .value{text-align:right;font-size:20px}
+  .tempoVal{color:var(--green)} .complexVal{color:var(--orange)} .humanVal{color:var(--yellow)}
+  input[type=range]{width:100%;accent-color:var(--green)}
+  #complexity{accent-color:var(--orange)} #humanizer{accent-color:var(--yellow)}
+  .transport{margin-top:26px;display:flex;gap:14px}
+  .transport button{flex:1;height:70px;border-radius:24px;border:2px solid var(--green);background:rgba(40,180,70,.12);color:var(--green);font-size:22px;letter-spacing:3px;font-weight:700}
+  .transport button.stop{border-color:#ff5d5d;color:#ff7777;background:rgba(180,40,40,.12)}
+  .status{text-align:center;color:var(--muted);font-size:13px;min-height:18px;margin-top:12px}
+</style>
+</head>
+<body>
+  <main class="phone">
+    <header>
+      <h1>RHYTHM SEED</h1>
+      <div class="tag">tap a tempo. seed a groove.</div>
+    </header>
+
+    <section class="pad" id="pad">
+      <div class="zone left" id="tempoPad">
+        <h2 style="color:#55b7ff">TEMPO MODE</h2>
+        <div class="icon">◷</div>
+        <p>TAP TO SET<br>TEMPO</p>
+      </div>
+      <div class="zone right" id="themePad">
+        <h2 style="color:#b768ff">THEME MODE</h2>
+        <div class="icon">⠿</div>
+        <p>TAP TO CREATE<br>THEME</p>
+      </div>
+    </section>
+
+    <div class="switchWrap">
+      <div class="label">TIME FEEL</div>
+      <div class="feel">
+        <button id="dupleBtn" class="on">DUPLE<br><small>2</small></button>
+        <button id="tripleBtn">TRIPLE<br><small>3</small></button>
+      </div>
+    </div>
+
+    <div class="control">
+      <div class="name">TEMPO</div>
+      <input id="tempo" type="range" min="50" max="190" value="110">
+      <div class="value tempoVal"><span id="tempoOut">110</span><br><small>BPM</small></div>
+    </div>
+
+    <div class="control">
+      <div class="name">COMPLEXITY</div>
+      <input id="complexity" type="range" min="0" max="100" value="35">
+      <div class="value complexVal"><span id="complexOut">35</span>%</div>
+    </div>
+
+    <div class="control">
+      <div class="name">HUMANIZER</div>
+      <input id="humanizer" type="range" min="0" max="100" value="20">
+      <div class="value humanVal"><span id="humanOut">20</span>%</div>
+    </div>
+
+    <div class="transport">
+      <button id="startStop">START</button>
+      <button id="stop" class="stop">STOP</button>
+    </div>
+    <div class="status" id="status">Tap tempo, then tap a theme.</div>
+  </main>
+
+<script>
+let ctx, master;
+let running=false, timer=null, nextTime=0, step=0, barStep=0;
+let feel="duple";
+let taps=[], themeTaps=[];
+let themeSteps=[];
+let lastThemeStart=0;
+
+const tempoSlider=document.getElementById("tempo");
+const tempoOut=document.getElementById("tempoOut");
+const complexSlider=document.getElementById("complexity");
+const complexOut=document.getElementById("complexOut");
+const humanSlider=document.getElementById("humanizer");
+const humanOut=document.getElementById("humanOut");
+const status=document.getElementById("status");
+const startStop=document.getElementById("startStop");
+const stopBtn=document.getElementById("stop");
+const dupleBtn=document.getElementById("dupleBtn");
+const tripleBtn=document.getElementById("tripleBtn");
+const tempoPad=document.getElementById("tempoPad");
+const themePad=document.getElementById("themePad");
+
+function initAudio(){
+  if(ctx) return;
+  ctx=new (window.AudioContext||window.webkitAudioContext)();
+  master=ctx.createGain(); master.gain.value=.8; master.connect(ctx.destination);
+}
+function envGain(t,a,d,v){
+  const g=ctx.createGain();
+  g.gain.setValueAtTime(0,t);
+  g.gain.linearRampToValueAtTime(v,t+a);
+  g.gain.exponentialRampToValueAtTime(0.001,t+a+d);
+  g.connect(master); return g;
+}
+function kick(t,vel=1){
+  const o=ctx.createOscillator(), g=envGain(t,.002,.22,.75*vel);
+  o.type="sine"; o.frequency.setValueAtTime(120,t); o.frequency.exponentialRampToValueAtTime(42,t+.13);
+  o.connect(g); o.start(t); o.stop(t+.25);
+}
+function snare(t,vel=1){
+  noise(t,.10,900,1.2,.32*vel);
+  const o=ctx.createOscillator(), g=envGain(t,.002,.09,.16*vel);
+  o.type="triangle"; o.frequency.value=190; o.connect(g); o.start(t); o.stop(t+.12);
+}
+function hat(t,vel=.6){ noise(t,.045,6500,10,.13*vel); }
+function accent(t,vel=1){
+  const o=ctx.createOscillator(), g=envGain(t,.002,.16,.34*vel);
+  o.type="sine"; o.frequency.setValueAtTime(260,t); o.frequency.exponentialRampToValueAtTime(130,t+.13);
+  o.connect(g); o.start(t); o.stop(t+.18);
+}
+function noise(t,dur, freq, q, vel){
+  const len=Math.floor(ctx.sampleRate*dur);
+  const b=ctx.createBuffer(1,len,ctx.sampleRate);
+  const data=b.getChannelData(0);
+  for(let i=0;i<len;i++) data[i]=Math.random()*2-1;
+  const src=ctx.createBufferSource(); src.buffer=b;
+  const f=ctx.createBiquadFilter(); f.type="bandpass"; f.frequency.value=freq; f.Q.value=q;
+  const g=envGain(t,.001,dur,vel);
+  src.connect(f); f.connect(g); src.start(t); src.stop(t+dur);
+}
+function subdivisions(){return feel==="duple"?16:12}
+function stepDur(){return 60/Number(tempoSlider.value)/(feel==="duple"?4:3)}
+function schedule(){
+  while(nextTime < ctx.currentTime+.12){
+    playStep(step,nextTime);
+    nextTime += stepDur();
+    step=(step+1)%subdivisions();
+    barStep++;
+  }
+}
+function playStep(s,t){
+  const sub=subdivisions();
+  const beatDiv=feel==="duple"?4:3;
+  const beat=s/beatDiv;
+  const hum=Number(humanSlider.value)/100;
+  const jitter=(Math.random()-.5)*hum*.035;
+  const tt=Math.max(ctx.currentTime,t+jitter);
+  if(s%beatDiv===0) kick(tt, s===0?1:.65);
+  if(feel==="duple" && (s===4 || s===12)) snare(tt,.7);
+  if(feel==="triple" && (s===3 || s===9)) snare(tt,.62);
+  if(s%beatDiv!==0 && Math.random()<.38) hat(tt,.45);
+  if(themeSteps.includes(s)) accent(tt,.95);
+  const c=Number(complexSlider.value)/100;
+  if(c>.25 && Math.random()<c*.18) hat(tt+.01,.3);
+  if(c>.55 && (barStep%sub) > sub-3 && Math.random()<c*.35) snare(tt,.28);
+}
+function start(){
+  initAudio(); ctx.resume();
+  if(running) return;
+  running=true; startStop.textContent="PAUSE"; status.textContent="Groove running.";
+  nextTime=ctx.currentTime+.05; step=0; barStep=0;
+  timer=setInterval(schedule,25);
+}
+function stop(){
+  running=false; startStop.textContent="START"; status.textContent="Stopped.";
+  clearInterval(timer); timer=null; step=0; barStep=0;
+}
+function pulse(el){ el.classList.add("active"); setTimeout(()=>el.classList.remove("active"),110); }
+function handleTempoTap(){
+  initAudio(); ctx.resume(); pulse(tempoPad); kick(ctx.currentTime,.5);
+  const now=performance.now();
+  taps.push(now); if(taps.length>5) taps.shift();
+  if(taps.length>=3){
+    let intervals=[]; for(let i=1;i<taps.length;i++) intervals.push(taps[i]-taps[i-1]);
+    const avg=intervals.reduce((a,b)=>a+b,0)/intervals.length;
+    const bpm=Math.round(60000/avg);
+    if(bpm>=50 && bpm<=190){ tempoSlider.value=bpm; updateOutputs(); status.textContent=`Tempo set to ${bpm} BPM.`; start(); }
+  } else status.textContent="Keep tapping tempo...";
+}
+function handleThemeTap(){
+  initAudio(); ctx.resume(); pulse(themePad); accent(ctx.currentTime,.8);
+  if(!running) start();
+  const now=performance.now();
+  const barMs=(60/Number(tempoSlider.value))*4*1000;
+  if(now-lastThemeStart>barMs*1.3){ themeTaps=[]; lastThemeStart=now; }
+  themeTaps.push((now-lastThemeStart)%barMs);
+  mapTheme();
+}
+function mapTheme(){
+  const sub=subdivisions();
+  const barMs=(60/Number(tempoSlider.value))*4*1000;
+  themeSteps=[...new Set(themeTaps.map(ms=>Math.round((ms/barMs)*sub)%sub))];
+  status.textContent=`Theme captured: ${themeSteps.length} seed hits.`;
+}
+function updateOutputs(){
+  tempoOut.textContent=tempoSlider.value;
+  complexOut.textContent=complexSlider.value;
+  humanOut.textContent=humanSlider.value;
+  mapTheme();
+}
+tempoSlider.oninput=updateOutputs; complexSlider.oninput=updateOutputs; humanSlider.oninput=updateOutputs;
+dupleBtn.onclick=()=>{feel="duple"; dupleBtn.classList.add("on"); tripleBtn.classList.remove("on"); mapTheme();}
+tripleBtn.onclick=()=>{feel="triple"; tripleBtn.classList.add("on"); dupleBtn.classList.remove("on"); mapTheme();}
+startStop.onclick=()=> running?stop():start();
+stopBtn.onclick=stop;
+tempoPad.onclick=handleTempoTap;
+themePad.onclick=handleThemeTap;
+</script>
+</body>
+</html>
